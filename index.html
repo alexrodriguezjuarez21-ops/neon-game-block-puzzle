@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Block Game</title>
+
+<style>
+body {
+  margin:0;
+  background:#0f0f0f;
+  color:white;
+  text-align:center;
+  font-family:sans-serif;
+}
+
+h2 { margin:10px; }
+
+table {
+  border-collapse:collapse;
+  margin:auto;
+}
+
+td {
+  width:10vw;
+  height:10vw;
+  max-width:40px;
+  max-height:40px;
+  border:1px solid #222;
+}
+
+.filled { background:#00ffc3; }
+.preview { background:rgba(0,255,195,0.4); }
+
+#pieces { margin-top:20px; }
+
+.piece {
+  display:inline-block;
+  margin:10px;
+}
+
+.block {
+  width:12px;
+  height:12px;
+  background:#00ffc3;
+  display:inline-block;
+  margin:1px;
+}
+
+#gameOver{
+display:none;
+position:fixed;
+top:0;left:0;
+width:100%;height:100%;
+background:rgba(0,0,0,0.9);
+color:white;
+align-items:center;
+justify-content:center;
+flex-direction:column;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Neon Block Game</h2>
+<p>Puntos: <span id="score">0</span></p>
+<p>Récord: <span id="best">0</span></p>
+
+<table id="board"></table>
+<div id="pieces"></div>
+
+<div id="gameOver">
+<h1>GAME OVER</h1>
+<p>Puntaje: <span id="finalScore"></span></p>
+<p>Récord: <span id="finalBest"></span></p>
+<button onclick="restart()">Reiniciar</button>
+</div>
+
+<script>
+const SIZE = 8;
+let board = [];
+let draggingShape = null;
+let score = 0;
+let best = localStorage.getItem("best") || 0;
+
+document.getElementById("best").textContent = best;
+
+const placeSound = new Audio("https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg");
+const clearSound = new Audio("https://actions.google.com/sounds/v1/cartoon/pop.ogg");
+
+const shapes = [
+ [[1,1],[1,1]],
+ [[1,1,1]],
+ [[1],[1],[1]],
+ [[1,0],[1,1]]
+];
+
+const table = document.getElementById("board");
+const piecesDiv = document.getElementById("pieces");
+const scoreEl = document.getElementById("score");
+
+// tablero
+function createBoard(){
+  board = [];
+  table.innerHTML="";
+
+  for (let y = 0; y < SIZE; y++) {
+    let row = [];
+    let tr = document.createElement("tr");
+
+    for (let x = 0; x < SIZE; x++) {
+      let td = document.createElement("td");
+      tr.appendChild(td);
+      row.push(0);
+    }
+
+    table.appendChild(tr);
+    board.push(row);
+  }
+}
+
+// update
+function update() {
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      table.rows[y].cells[x].className =
+        board[y][x] ? "filled" : "";
+    }
+  }
+}
+
+// piezas
+function generatePieces() {
+  piecesDiv.innerHTML = "";
+
+  for (let i = 0; i < 3; i++) {
+    let shape = shapes[Math.floor(Math.random() * shapes.length)];
+
+    let div = document.createElement("div");
+    div.className = "piece";
+
+    shape.forEach(row => {
+      let line = document.createElement("div");
+      row.forEach(cell => {
+        if (cell) {
+          let b = document.createElement("div");
+          b.className = "block";
+          line.appendChild(b);
+        }
+      });
+      div.appendChild(line);
+    });
+
+    div.ontouchstart = () => draggingShape = shape;
+
+    piecesDiv.appendChild(div);
+  }
+}
+
+// preview
+function showPreview(px, py){
+  clearPreview();
+  if (!draggingShape) return;
+
+  draggingShape.forEach((row,y)=>{
+    row.forEach((cell,x)=>{
+      if(cell){
+        let nx=px+x, ny=py+y;
+        if(nx>=0&&ny>=0&&nx<SIZE&&ny<SIZE){
+          table.rows[ny].cells[nx].classList.add("preview");
+        }
+      }
+    });
+  });
+}
+
+function clearPreview(){
+  for(let y=0;y<SIZE;y++){
+    for(let x=0;x<SIZE;x++){
+      table.rows[y].cells[x].classList.remove("preview");
+    }
+  }
+}
+
+// colocar
+function place(px, py) {
+  let shape = draggingShape;
+  if (!shape) return;
+
+  for (let y = 0; y < shape.length; y++) {
+    for (let x = 0; x < shape[y].length; x++) {
+      if (shape[y][x]) {
+        let nx = px + x;
+        let ny = py + y;
+        if (nx >= SIZE || ny >= SIZE || board[ny][nx]) return;
+      }
+    }
+  }
+
+  shape.forEach((row,y)=>{
+    row.forEach((cell,x)=>{
+      if(cell){
+        board[py+y][px+x]=1;
+      }
+    });
+  });
+
+  placeSound.play().catch(()=>{});
+
+  clearLines();
+  update();
+  generatePieces();
+  draggingShape = null;
+
+  checkGameOver();
+}
+
+// limpiar líneas
+function clearLines(){
+  let cleared = 0;
+
+  for(let y=0;y<SIZE;y++){
+    if(board[y].every(c=>c)){
+      board[y].fill(0);
+      cleared++;
+    }
+  }
+
+  for(let x=0;x<SIZE;x++){
+    let full=true;
+    for(let y=0;y<SIZE;y++){
+      if(!board[y][x]) full=false;
+    }
+    if(full){
+      for(let y=0;y<SIZE;y++){
+        board[y][x]=0;
+      }
+      cleared++;
+    }
+  }
+
+  if(cleared){
+    clearSound.play().catch(()=>{});
+    score += cleared * 10;
+    scoreEl.textContent = score;
+
+    if(score > best){
+      best = score;
+      localStorage.setItem("best", best);
+      document.getElementById("best").textContent = best;
+    }
+  }
+}
+
+// game over
+function canPlaceAnywhere(shape){
+  for(let y=0;y<SIZE;y++){
+    for(let x=0;x<SIZE;x++){
+      let ok=true;
+
+      for(let sy=0;sy<shape.length;sy++){
+        for(let sx=0;sx<shape[sy].length;sx++){
+          if(shape[sy][sx]){
+            let nx=x+sx, ny=y+sy;
+            if(nx>=SIZE||ny>=SIZE||board[ny][nx]){
+              ok=false;
+            }
+          }
+        }
+      }
+
+      if(ok) return true;
+    }
+  }
+  return false;
+}
+
+function checkGameOver(){
+  for(let shape of shapes){
+    if(canPlaceAnywhere(shape)) return;
+  }
+
+  document.getElementById("gameOver").style.display="flex";
+  document.getElementById("finalScore").textContent = score;
+  document.getElementById("finalBest").textContent = best;
+}
+
+// reiniciar
+function restart(){
+  score = 0;
+  scoreEl.textContent = score;
+  createBoard();
+  generatePieces();
+  update();
+  document.getElementById("gameOver").style.display="none";
+}
+
+// mover
+document.addEventListener("touchmove", (e) => {
+  if (!draggingShape) return;
+
+  let touch = e.touches[0];
+  let rect = table.getBoundingClientRect();
+  let cellSize = rect.width / SIZE;
+
+  let cx = Math.floor((touch.clientX - rect.left) / cellSize);
+  let cy = Math.floor((touch.clientY - rect.top) / cellSize);
+
+  showPreview(cx, cy);
+});
+
+// soltar
+document.addEventListener("touchend", (e) => {
+  if (!draggingShape) return;
+
+  let touch = e.changedTouches[0];
+  let rect = table.getBoundingClientRect();
+  let cellSize = rect.width / SIZE;
+
+  let cx = Math.floor((touch.clientX - rect.left) / cellSize);
+  let cy = Math.floor((touch.clientY - rect.top) / cellSize);
+
+  place(cx, cy);
+  clearPreview();
+});
+
+// iniciar
+createBoard();
+update();
+generatePieces();
+</script>
+
+</body>
+</html>
